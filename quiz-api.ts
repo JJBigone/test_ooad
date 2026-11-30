@@ -1,6 +1,7 @@
 ﻿import { createClient } from '@libsql/client'
 import type { InStatement } from '@libsql/client'
 import { timingSafeEqual } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin, ViteDevServer } from 'vite'
 import { units } from './src/questions.ts'
 
@@ -23,7 +24,7 @@ const schema = [
 
 class InvalidSubmission extends Error {}
 
-export function quizApi(url: string, authToken: string | undefined, teacherPin: string): Plugin {
+export function createQuizHandlers(url: string, authToken: string | undefined, teacherPin: string) {
   const db = createClient({ url, authToken })
   let initialized: Promise<unknown> | undefined
   const failures = new Map<string, { count: number; expires: number }>()
@@ -81,79 +82,89 @@ export function quizApi(url: string, authToken: string | undefined, teacherPin: 
     return { score, scores }
   }
 
-  function install(server: Pick<ViteDevServer, 'middlewares' | 'config'>) {
-    server.middlewares.use('/api/teacher/results', async (req, res) => {
-      function send(status: number, body: object) {
-        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-        res.end(JSON.stringify(body))
+  async function teacher(req: IncomingMessage, res: ServerResponse) {
+    function send(status: number, body: object) {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.method !== 'GET') return send(405, { error: 'Method not allowed' })
+    const ip = req.socket.remoteAddress ?? 'unknown'
+    const now = Date.now()
+    for (const [address, entry] of failures) if (entry.expires <= now) failures.delete(address)
+    const failed = failures.get(ip)
+    if (failed && failed.count >= 5) return send(429, { error: 'Too many attempts' })
+    const provided = Buffer.from(req.headers.authorization ?? '')
+    const expected = Buffer.from(`PIN ${teacherPin}`)
+    if (!teacherPin || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+      failures.set(ip, { count: (failed?.count ?? 0) + 1, expires: failed?.expires ?? now + 60_000 })
+      return send(401, { error: 'Invalid PIN' })
+    }
+    failures.delete(ip)
+    if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
+    try {
+      const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+      const id = params.get('id')
+      const page = Number(params.get('page') ?? '0')
+      if (!Number.isSafeInteger(page) || page < 0 || page > 1000000) return send(400, { error: 'Invalid page' })
+      await initialize()
+      if (id) {
+        const [attempt, scores, answers] = await db.batch([
+          { sql: 'SELECT * FROM quiz_attempts WHERE id = ?', args: [id] },
+          { sql: 'SELECT * FROM quiz_unit_scores WHERE attempt_id = ? ORDER BY unit_number', args: [id] },
+          { sql: 'SELECT * FROM quiz_answers WHERE attempt_id = ? ORDER BY unit_number, question_number', args: [id] },
+        ], 'read')
+        if (!attempt.rows.length) return send(404, { error: 'Attempt not found' })
+        return send(200, { attempt: attempt.rows[0], scores: scores.rows, answers: answers.rows })
       }
-      if (req.method !== 'GET') return send(405, { error: 'Method not allowed' })
-      const ip = req.socket.remoteAddress ?? 'unknown'
-      const now = Date.now()
-      for (const [address, entry] of failures) if (entry.expires <= now) failures.delete(address)
-      const failed = failures.get(ip)
-      if (failed && failed.count >= 5) return send(429, { error: 'Too many attempts' })
-      const provided = Buffer.from(req.headers.authorization ?? '')
-      const expected = Buffer.from(`PIN ${teacherPin}`)
-      if (!teacherPin || provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
-        failures.set(ip, { count: (failed?.count ?? 0) + 1, expires: failed?.expires ?? now + 60_000 })
-        return send(401, { error: 'Invalid PIN' })
-      }
-      failures.delete(ip)
-      if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
-      try {
-        const params = new URL(req.url ?? '/', 'http://localhost').searchParams
-        const id = params.get('id')
-        const page = Number(params.get('page') ?? '0')
-        if (!Number.isSafeInteger(page) || page < 0 || page > 1000000) return send(400, { error: 'Invalid page' })
-        await initialize()
-        if (id) {
-          const [attempt, scores, answers] = await db.batch([
-            { sql: 'SELECT * FROM quiz_attempts WHERE id = ?', args: [id] },
-            { sql: 'SELECT * FROM quiz_unit_scores WHERE attempt_id = ? ORDER BY unit_number', args: [id] },
-            { sql: 'SELECT * FROM quiz_answers WHERE attempt_id = ? ORDER BY unit_number, question_number', args: [id] },
-          ], 'read')
-          if (!attempt.rows.length) return send(404, { error: 'Attempt not found' })
-          return send(200, { attempt: attempt.rows[0], scores: scores.rows, answers: answers.rows })
+      const { rows } = await db.execute({
+        sql: 'SELECT * FROM quiz_attempts ORDER BY submitted_at DESC, id DESC LIMIT 26 OFFSET ?',
+        args: [page * 25],
+      })
+      send(200, { attempts: rows.slice(0, 25), hasMore: rows.length > 25 })
+    } catch {
+      console.error('Teacher results could not be loaded. Check the database connection.')
+      send(503, { error: 'Database unavailable' })
+    }
+  }
+
+  async function submit(req: IncomingMessage, res: ServerResponse) {
+    function send(status: number, body: object) {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(body))
+    }
+    if (req.method !== 'POST') {
+      res.setHeader('Allow', 'POST')
+      return send(405, { error: 'Method not allowed' })
+    }
+    if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { error: 'JSON required' })
+    if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
+    try {
+      req.setEncoding('utf8')
+      let body = ''
+      for await (const chunk of req) {
+        body += chunk
+        if (body.length > 16384) {
+          send(413, { error: 'Request too large' })
+          return
         }
-        const { rows } = await db.execute({
-          sql: 'SELECT * FROM quiz_attempts ORDER BY submitted_at DESC, id DESC LIMIT 26 OFFSET ?',
-          args: [page * 25],
-        })
-        send(200, { attempts: rows.slice(0, 25), hasMore: rows.length > 25 })
-      } catch {
-        server.config.logger.error('Teacher results could not be loaded. Check the database connection.')
-        send(503, { error: 'Database unavailable' })
       }
-    })
-    server.middlewares.use('/api/quiz-attempts', async (req, res) => {
-      function send(status: number, body: object) {
-        res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-        res.end(JSON.stringify(body))
-      }
-      if (req.method !== 'POST') {
-        res.setHeader('Allow', 'POST')
-        return send(405, { error: 'Method not allowed' })
-      }
-      if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { error: 'JSON required' })
-      if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
-      try {
-        req.setEncoding('utf8')
-        let body = ''
-        for await (const chunk of req) {
-          body += chunk
-          if (body.length > 16384) {
-            send(413, { error: 'Request too large' })
-            return
-          }
-        }
-        send(201, await save(JSON.parse(body)))
-      } catch (error) {
-        if (error instanceof InvalidSubmission || error instanceof SyntaxError) return send(400, { error: 'Invalid submission' })
-        server.config.logger.error('Quiz submission could not be saved. Check database connectivity and write permissions.')
-        send(503, { error: 'Database unavailable' })
-      }
-    })
+      send(201, await save(JSON.parse(body)))
+    } catch (error) {
+      if (error instanceof InvalidSubmission || error instanceof SyntaxError) return send(400, { error: 'Invalid submission' })
+      console.error('Quiz submission could not be saved. Check database connectivity and write permissions.')
+      send(503, { error: 'Database unavailable' })
+    }
+  }
+
+  return { teacher, submit }
+}
+
+export function quizApi(url: string, authToken: string | undefined, teacherPin: string): Plugin {
+  const handlers = createQuizHandlers(url, authToken, teacherPin)
+
+  function install(server: Pick<ViteDevServer, 'middlewares'>) {
+    server.middlewares.use('/api/teacher/results', handlers.teacher)
+    server.middlewares.use('/api/quiz-attempts', handlers.submit)
   }
 
   return { name: 'quiz-api', configureServer: install, configurePreviewServer: install }
