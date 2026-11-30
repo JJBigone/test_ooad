@@ -1,0 +1,10 @@
+﻿@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap');
+
+:root{font-family:'Noto Sans Thai',Tahoma,sans-serif;color:#132a23;background:#f4f7f5;font-synthesis:none;line-height:1.55;font-weight:400}
+*{box-sizing:border-box}
+body{margin:0;min-width:280px}
+button,input{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #4c987d;outline-offset:3px}
+h1,h2,p{margin:0}
+
