@@ -1,78 +1,61 @@
-# React + TypeScript + Vite
+﻿# แบบทดสอบออนไลน์ OOAD
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+ระบบแบบทดสอบภาษาไทยสำหรับนักศึกษาและอาจารย์ ใช้ React, Vite, libSQL/Turso, Recharts และ ExcelJS
 
-Currently, two official plugins are available:
+## เริ่มต้นใช้งาน
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+1. ติดตั้ง Node.js 22.12 ขึ้นไปหรือ Node.js 24 และรัน `npm ci`
+2. คัดลอก `.env.example` เป็น `.env.local` แล้วใส่ค่าฝั่งเซิร์ฟเวอร์
+3. รัน `npm run dev` แล้วเปิด URL ที่ Vite แสดง
+4. นักศึกษาเข้าที่ `/` และอาจารย์เข้าที่ `/teacher` ด้วย `TEACHER_PIN`
 
-## React Compiler
+`TURSO_DATABASE_URL` คือ URL `libsql://` และ `TURSO_AUTH_TOKEN` ต้องมีสิทธิ์สร้างตารางและเขียนข้อมูล `TEACHER_PIN` ใช้ค่ายาวและสุ่มบนเว็บจริง ตัวแปรเหล่านี้เก็บในเซิร์ฟเวอร์และไม่ต้องเติมคำนำหน้า `VITE_`
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+## วิธีใช้งาน
 
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
+- นักศึกษาเริ่มจากกรอกข้อมูล ระบบบันทึกคำตอบและหน่วยปัจจุบันในเบราว์เซอร์ทันที ซิงก์ร่างไป Turso และพยายามใหม่เมื่อการเชื่อมต่อกลับมา ใช้เบราว์เซอร์และโปรไฟล์เดิมเพื่อกลับมาทำต่อ
+- Production build แคชเฉพาะหน้าและไฟล์ที่จำเป็นต่อการเปิดข้อสอบเดิมแบบออฟไลน์ ต้องเปิดหน้าออนไลน์จน Service Worker พร้อมอย่างน้อยหนึ่งครั้ง การเริ่มข้อสอบใหม่และการส่งผลต้องออนไลน์
+- หน้าอาจารย์มีภาพรวม กราฟ ตารางผลสอบ คลังข้อสอบ วิเคราะห์รายข้อ ส่งออกรายงาน และตั้งเกณฑ์ผ่าน ค่าเริ่มต้น 60% เกณฑ์มีผลกับสถานะที่แสดงและที่ส่งออก คะแนนดิบและคำตอบเดิมคงเดิม
+- คลังข้อสอบเก็บข้อที่ต้องการลบเป็นรายการเข้าคลัง สามารถคัดลอกเป็นฉบับใหม่ได้ การแก้ไขหรือเผยแพร่มีผลกับผู้ที่เริ่มข้อสอบใหม่
+- ส่งออกเป็น Excel ได้ทั้งชุด ตามกลุ่มและตัวกรอง หรือรายบุคคล แต่ละไฟล์มี Student Results, Summary และ Question Analysis
 
-## Expanding the ESLint configuration
+## Database และ migration
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+ระบบสร้างตารางด้วย `CREATE TABLE IF NOT EXISTS` ในการเรียก API ครั้งแรก เริ่มต้นข้อสอบเดิม 50 ข้อโดยใช้รหัสคงที่ `legacy-หน่วย-ข้อ` และ `ON CONFLICT DO NOTHING` จึงรันใหม่ได้โดยไม่ทับข้อสอบที่แก้ไขหรือเก็บเข้าคลัง
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+| ตาราง | ข้อมูล |
+| --- | --- |
+| `quiz_attempts`, `quiz_unit_scores`, `quiz_answers` | ผลสอบเดิมและผลสอบใหม่ ใช้โครงสร้างเดิม |
+| `question_bank` | รหัส หน่วย ลำดับ คำถาม ตัวเลือก เฉลย คำอธิบาย คะแนน ความยาก สถานะ วันที่สร้างและแก้ไข |
+| `quiz_versions` | Snapshot ข้อสอบที่เผยแพร่พร้อมรหัสอิง SHA-256 |
+| `quiz_attempt_versions` | ผูกผลสอบใหม่กับ Snapshot ที่ใช้คำนวณคะแนน |
+| `quiz_drafts` | ข้อมูลและคำตอบระหว่างทำ พร้อมเลข revision และเวลาอัปเดต |
+| `quiz_settings` | เกณฑ์สอบผ่านส่วนกลาง |
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+ผลสอบที่มีอยู่ก่อนเพิ่ม version ใช้ชุดต้นฉบับสำหรับการแสดงรายละเอียด คำตอบและคะแนนที่บันทึกไว้ไม่ถูกแก้ไข แอปบันทึกผล คะแนนรายหน่วย คำตอบ และล้างร่างใน transaction เดียว
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## API
 
-```
+API อาจารย์ใช้ header `Authorization: PIN <ค่า TEACHER_PIN>` ทุกคำขอ
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+| วิธี | Endpoint | การทำงาน |
+| --- | --- | --- |
+| GET | `/api/features?action=exam` | ข้อสอบที่เผยแพร่และ version สำหรับนักศึกษา |
+| PUT | `/api/features?action=draft` | ซิงก์ร่าง พร้อมป้องกัน revision เก่าทับข้อมูลใหม่ |
+| POST | `/api/quiz-attempts` | ตรวจคำตอบและบันทึกผลบนเซิร์ฟเวอร์ ส่งซ้ำด้วยรหัสเดิมได้ |
+| GET | `/api/teacher/results` | ข้อมูลแดชบอร์ด หรือรายละเอียดผลสอบเมื่อส่ง `id` |
+| GET/POST/PUT/DELETE | `/api/features?action=bank` | อ่าน เพิ่ม แก้ไข หรือเก็บข้อสอบเข้าคลัง |
+| PUT | `/api/features?action=settings` | ตั้งเกณฑ์ผ่าน |
+| POST | `/api/features?action=analysis` | วิเคราะห์คำตอบของรายการที่เลือกส่งออก |
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## ทดสอบและ deploy
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+- `npm run lint` และ `npm run build`
+- `npm run test:e2e` เปิด Google Chrome จริงและใช้ฐานข้อมูลทดสอบชั่วคราว ต้องติดตั้ง Google Chrome บนเครื่อง
+- สำหรับเบราว์เซอร์ชุดอื่น ติดตั้งด้วย `npx playwright install chromium firefox webkit` แล้วรัน เช่น `npm run test:e2e -- --project=firefox`
+- Vercel ใช้ Framework Preset **Vite**, Build Command `npm run build`, Output Directory `dist` ตั้งค่าตัวแปรทั้งสามใน Production แล้ว deploy จาก GitHub ระบบใช้ Vercel Functions ใน `api/` และ rewrite ของ `/teacher` ใน `vercel.json`
+- ขณะย้ายรุ่น ให้นักศึกษาที่เปิดหน้ารุ่นเดิมก่อน deploy ส่งข้อสอบให้เสร็จหรือโหลดหน้าใหม่ เพราะ API รุ่นใหม่ต้องมีรหัส version เพื่อผูกกับข้อสอบ
 
-```
+## ข้อจำกัดการใช้งาน
+
+ร่างจะกลับมาได้อัตโนมัติบนเบราว์เซอร์เดิม เซิร์ฟเวอร์เก็บร่างเพื่อซิงก์และนับความคืบหน้า ปัจจุบันไม่มีบัญชีนักศึกษาสำหรับเรียกคืนร่างข้ามเครื่อง หน้าอาจารย์ใช้ PIN ร่วมและจำกัดการเดา PIN ต่อ instance ของเซิร์ฟเวอร์ ตารางผลสอบแบ่งหน้าในเบราว์เซอร์จากผลที่โหลดมา จึงควรย้ายการกรองและแบ่งหน้าไปฝั่งเซิร์ฟเวอร์เมื่อมีข้อมูลจำนวนมาก

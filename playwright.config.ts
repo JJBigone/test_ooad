@@ -21,10 +21,10 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'] } },
   ],
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 5193 --strictPort --bypass-lock',
+    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 5193 --strictPort',
     url: baseURL,
     reuseExistingServer: false,
+    stdout: 'pipe',
     env: { TURSO_DATABASE_URL: databaseUrl, TURSO_AUTH_TOKEN: '', TEACHER_PIN: '8426' },
   },
 })
-

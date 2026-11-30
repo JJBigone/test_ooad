@@ -1,0 +1,28 @@
+﻿.dashboard-shell{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start;gap:18px;width:min(1400px,calc(100% - 40px));margin-inline:auto}
+.dashboard-nav{display:grid;gap:6px;padding:12px;position:sticky;top:12px}
+.dashboard-nav button{display:flex;align-items:center;gap:9px;text-align:start;background:transparent;color:#214f40;padding:8px}
+.dashboard-nav button:hover,.dashboard-nav .nav-active{background:#e3f4e9}
+.dashboard-content{display:grid;gap:14px;min-width:0}
+.dashboard-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.dashboard-panel{padding:16px;min-width:0}
+.dashboard-content .results{max-width:none;width:100%}
+.dashboard-stat-grid,.dashboard-chart-grid{display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dashboard-stat{padding:15px}
+.dashboard-stat p{color:#52635b}
+.dashboard-stat strong{font-size:1.55rem}
+.dashboard-chart-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dashboard-chart{height:240px;margin-top:14px}
+.chart-wide{grid-column:1/-1}
+.dashboard-filters{display:flex;flex-wrap:wrap;gap:12px;margin-block:12px}
+.dashboard-filters label,.bank-editor label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
+.dashboard-filters input,.dashboard-filters select,.bank-editor input:not([type=checkbox]),.bank-editor select,.bank-editor textarea{min-width:0;width:100%;padding:8px;border:1px solid #c9d9d0;border-radius:8px;background:#fff;color:#163d2f;font:inherit}
+.bank-editor{display:grid;gap:10px;margin-block:10px}
+.bank-editor textarea{resize:vertical;min-height:65px}
+.bank-editor .inline-check{display:flex;align-items:center}
+.table-actions{display:flex;flex-wrap:wrap;gap:6px}
+.teacher-table .wrap-cell{white-space:normal;min-width:200px}
+.toast,.confirmation,.question-preview{background:#eaf4ee;border:1px solid #cce4d5;border-radius:9px;padding:10px;margin-block:8px}
+.skeleton{height:32px;background:#e2ebe6;border-radius:8px;margin:10px 0}
+.draft-status{font-size:.9rem;color:#34594b;margin-top:5px}
+@media(max-width:780px){.dashboard-shell{grid-template-columns:1fr;width:calc(100% - 24px)}.dashboard-nav{position:static;grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-nav button{font-size:.85rem;gap:4px}}
+@media(max-width:540px){.dashboard-chart-grid{grid-template-columns:1fr}.dashboard-stat-grid,.dashboard-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}

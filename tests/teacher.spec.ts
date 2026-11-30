@@ -7,7 +7,8 @@ test('teacher PIN protects results and unlocks scores and individual answers', a
   const answers = Object.fromEntries(['0312213011', '0321332031', '0300103213', '0221312303', '0123021302']
     .flatMap((key, unit) => [...key].map((choice, q) => [`${unit}-${q}`, Number(choice)])))
   answers['0-0'] = 1
-  expect((await request.post('/api/quiz-attempts', { data: { id, student, answers } })).status()).toBe(201)
+  const { version } = await (await request.get('/api/features?action=exam')).json()
+  expect((await request.post('/api/quiz-attempts', { data: { id, version, student, answers } })).status()).toBe(201)
   const endpoint = '/api/teacher/results'
   expect((await request.get(endpoint)).status()).toBe(401)
   expect((await request.get(`${endpoint}?id=${id}`)).status()).toBe(401)
@@ -18,6 +19,7 @@ test('teacher PIN protects results and unlocks scores and individual answers', a
   await expect(page.getByRole('alert')).toHaveText('PIN ไม่ถูกต้อง')
   await page.getByLabel('PIN').fill('8426')
   await page.getByRole('button', { name: 'เข้าสู่ระบบ' }).click()
+  await page.getByRole('button', { name: 'ผลสอบนักศึกษา' }).click()
   const row = page.getByRole('row').filter({ hasText: id })
   await expect(row).toContainText('49 / 50')
   await row.getByRole('button').click()
@@ -41,4 +43,3 @@ test('teacher PIN protects results and unlocks scores and individual answers', a
   await expect(page.getByLabel('PIN')).toHaveValue('')
   await expect(row).toHaveCount(0)
 })
-
