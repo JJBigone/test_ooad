@@ -1,8 +1,6 @@
-﻿import { createClient } from '@libsql/client'
-import type { InStatement } from '@libsql/client'
+﻿import type { Client, InStatement } from '@libsql/client'
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { Plugin, ViteDevServer } from 'vite'
 import { units } from './src/questions.ts'
 
 const schema = [
@@ -24,8 +22,7 @@ const schema = [
 
 class InvalidSubmission extends Error {}
 
-export function createQuizHandlers(url: string, authToken: string | undefined, teacherPin: string) {
-  const db = createClient({ url, authToken })
+export function createQuizHandlers(db: Client, databaseConfigured: boolean, teacherPin: string) {
   let initialized: Promise<unknown> | undefined
   const failures = new Map<string, { count: number; expires: number }>()
 
@@ -100,7 +97,7 @@ export function createQuizHandlers(url: string, authToken: string | undefined, t
       return send(401, { error: 'Invalid PIN' })
     }
     failures.delete(ip)
-    if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
+    if (!databaseConfigured) return send(503, { error: 'Database token missing' })
     try {
       const params = new URL(req.url ?? '/', 'http://localhost').searchParams
       const id = params.get('id')
@@ -137,7 +134,7 @@ export function createQuizHandlers(url: string, authToken: string | undefined, t
       return send(405, { error: 'Method not allowed' })
     }
     if (!req.headers['content-type']?.startsWith('application/json')) return send(415, { error: 'JSON required' })
-    if (url.startsWith('libsql:') && !authToken) return send(503, { error: 'Database token missing' })
+    if (!databaseConfigured) return send(503, { error: 'Database token missing' })
     try {
       req.setEncoding('utf8')
       let body = ''
@@ -158,15 +155,3 @@ export function createQuizHandlers(url: string, authToken: string | undefined, t
 
   return { teacher, submit }
 }
-
-export function quizApi(url: string, authToken: string | undefined, teacherPin: string): Plugin {
-  const handlers = createQuizHandlers(url, authToken, teacherPin)
-
-  function install(server: Pick<ViteDevServer, 'middlewares'>) {
-    server.middlewares.use('/api/teacher/results', handlers.teacher)
-    server.middlewares.use('/api/quiz-attempts', handlers.submit)
-  }
-
-  return { name: 'quiz-api', configureServer: install, configurePreviewServer: install }
-}
-
