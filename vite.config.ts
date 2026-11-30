@@ -2,7 +2,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin, ViteDevServer } from 'vite'
 import { createClient } from '@libsql/client'
-import { createQuizHandlers } from './quiz-api.ts'
+import { createQuizHandlers } from './quiz-api.mjs'
 
 function quizApi(url: string, authToken: string | undefined, teacherPin: string): Plugin {
   const handlers = createQuizHandlers(createClient({ url, authToken }), !url.startsWith('libsql:') || Boolean(authToken), teacherPin)

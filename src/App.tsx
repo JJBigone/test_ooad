@@ -1,6 +1,6 @@
 ﻿import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { total, units } from './questions'
+import { total, units } from './questions.mjs'
 import './App.css'
 
 const fields = [
