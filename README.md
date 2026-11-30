@@ -5,7 +5,7 @@
 ## เริ่มต้นใช้งาน
 
 1. ติดตั้ง Node.js 22.12 ขึ้นไปหรือ Node.js 24 และรัน `npm ci`
-2. คัดลอก `.env.example` เป็น `.env.local` แล้วใส่ค่าฝั่งเซิร์ฟเวอร์
+2. สร้าง `.env` ที่โฟลเดอร์โปรเจกต์ แล้วตั้งค่า `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` และ `TEACHER_PIN`
 3. รัน `npm run dev` แล้วเปิด URL ที่ Vite แสดง
 4. นักศึกษาเข้าที่ `/` และอาจารย์เข้าที่ `/teacher` ด้วย `TEACHER_PIN`
 
